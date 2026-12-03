@@ -12,7 +12,6 @@ const CONFIG = {
   tagline: "Business management for Indian shops",
   signupNote: "Set up in about 2 minutes",
   trust: ["Secure sign-in", "Your data stays yours", "Built for Indian businesses"],
-  demo: { enabled: true, email: "demo@financepro.com", password: "password123" },
 };
 
 const LAST_EMAIL_KEY = "financepro_last_email";
@@ -489,22 +488,12 @@ export default function Login() {
     business: safeGet("businessName"),
   }));
 
-  const [formData, setFormData] = useState(() => ({
-    email: safeGet(LAST_EMAIL_KEY),
-    password: "",
-  }));
-
   const [active, setActive] = useState(0);
   const [demoCat, setDemoCat] = useState("All");
   const [bizFilter, setBizFilter] = useState("all");
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [capsOn, setCapsOn] = useState(false);
-  const [emailTouched, setEmailTouched] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const emailRef = useRef(null);
-  const passwordRef = useRef(null);
 
   const feature = FEATURES[active];
   const bizFull = BUSINESSES.filter((b) => b[2] === "full").length;
@@ -513,29 +502,7 @@ export default function Login() {
     (b) => bizFilter === "all" || (bizFilter === "full" ? b[2] === "full" : b[2] !== "full")
   );
   const isLoading = Boolean(pending);
-  const emailInvalid =
-    emailTouched && formData.email.length > 0 && !EMAIL_RE.test(formData.email);
-
-  /* Focus the right field only when the person reaches the login section */
   const loginSectionRef = useRef(null);
-  const focusedOnce = useRef(false);
-  useEffect(() => {
-    const node = loginSectionRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !focusedOnce.current) {
-          focusedOnce.current = true;
-          if (formData.email) passwordRef.current?.focus({ preventScroll: true });
-          else emailRef.current?.focus({ preventScroll: true });
-        }
-      },
-      { threshold: 0.6 }
-    );
-    io.observe(node);
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const finishLogin = (data) => {
     const { user, business, token } = data;
@@ -595,23 +562,6 @@ export default function Login() {
     }
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (isLoading) return;
-
-    if (!EMAIL_RE.test(formData.email)) {
-      setEmailTouched(true);
-      fail("Enter a valid email address.");
-      return;
-    }
-
-    runAuth(
-      "email",
-      () => API.post("/auth/login", formData),
-      "Sign in failed. Please try again."
-    );
-  };
-
   const handleGoogleLogin = () =>
     runAuth(
       "google",
@@ -621,17 +571,6 @@ export default function Login() {
         return API.post("/auth/google", { idToken });
       },
       "Google sign-in failed. Please try again."
-    );
-
-  const handleDemo = () =>
-    runAuth(
-      "demo",
-      () =>
-        API.post("/auth/login", {
-          email: CONFIG.demo.email,
-          password: CONFIG.demo.password,
-        }),
-      "The demo is unavailable right now. Please try again."
     );
 
   const forgetReturning = () => {
@@ -646,8 +585,6 @@ export default function Login() {
     ].forEach(safeRemove);
 
     setReturning({ name: "", business: "" });
-    setFormData({ email: "", password: "" });
-    setTimeout(() => emailRef.current?.focus(), 0);
   };
 
   const title = returning.name
@@ -931,74 +868,22 @@ export default function Login() {
                 </button>
               )}
 
-              <form onSubmit={handleSubmit} noValidate>
-                <label>
-                  Email address
-                  <input
-                    ref={emailRef}
-                    type="email"
-                    name="email"
-                    placeholder="you@business.in"
-                    value={formData.email}
-                    onChange={(e) => {
-                      setFormData((prev) => ({ ...prev, email: e.target.value }));
-                      if (error) setError("");
-                    }}
-                    onBlur={() => setEmailTouched(true)}
-                    autoComplete="email"
-                    aria-invalid={emailInvalid || !!error}
-                    required
-                  />
-                </label>
-                {emailInvalid && <small className="fx-field-error">Try name@business.in</small>}
-
-                <label>
-                  <span className="fx-pw-label">
-                    Password
-                    <Link to="/forgot-password">Forgot password?</Link>
-                  </span>
-                  <span className="fx-pw-wrap">
-                    <input
-                      ref={passwordRef}
-                      type={showPassword ? "text" : "password"}
-                      name="password"
-                      placeholder="Enter your password"
-                      value={formData.password}
-                      onChange={(e) => {
-                        setFormData((prev) => ({ ...prev, password: e.target.value }));
-                        if (error) setError("");
-                      }}
-                      onKeyUp={onCaps}
-                      onKeyDown={onCaps}
-                      autoComplete="current-password"
-                      minLength={6}
-                      required
-                    />
-                    <button type="button" onClick={() => setShowPassword((v) => !v)}>
-                      {showPassword ? "Hide" : "Show"}
-                    </button>
-                  </span>
-                </label>
-                {capsOn && <small className="fx-field-error">Caps Lock is on.</small>}
-
+              <div className="fx-google-only">
                 {error && <div className="fx-error" role="alert">{error}</div>}
 
-                <button className="fx-submit" type="submit" disabled={isLoading}>
-                  {pending === "email" ? "Signing in…" : "Sign in"}
-                </button>
-
-                <div className="fx-or"><span />or<span /></div>
-
-                <button className="fx-google" type="button" onClick={handleGoogleLogin} disabled={isLoading}>
+                <button
+                  className="fx-google"
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={isLoading}
+                >
                   {pending === "google" ? "Opening Google…" : "Continue with Google"}
                 </button>
 
-                {CONFIG.demo.enabled && (
-                  <button className="fx-demo-btn" type="button" onClick={handleDemo} disabled={isLoading}>
-                    {pending === "demo" ? "Opening demo…" : "Try the demo business"}
-                  </button>
-                )}
-              </form>
+                <p className="fx-google-note">
+                  Secure sign-in with your Google account. No password required.
+                </p>
+              </div>
 
               <div className="fx-login-foot">
                 <span>New here?</span>

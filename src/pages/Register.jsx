@@ -1,5 +1,4 @@
-
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider } from "../firebase";
@@ -7,211 +6,56 @@ import API from "../services/api";
 
 export default function Register() {
   const navigate = useNavigate();
-  const totalSteps = 3;
-
-  const [currentStep, setCurrentStep] = useState(1);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [formData, setFormData] = useState({
-    full_name: "",
-    email: "",
-    phone: "",
-    password: "",
-    confirmPassword: "",
-  });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const steps = [
-    {
-      number: 1,
-      label: "Profile",
-      title: "Your details",
-      description: "Tell us who you are",
-      icon: "01",
-    },
-    {
-      number: 2,
-      label: "Security",
-      title: "Secure access",
-      description: "Create your password",
-      icon: "02",
-    },
-    {
-      number: 3,
-      label: "Finish",
-      title: "Review",
-      description: "Confirm your account",
-      icon: "03",
-    },
-  ];
-
-  const passwordStrength = useMemo(() => {
-    const password = formData.password;
-    let score = 0;
-
-    if (password.length >= 6) score++;
-    if (password.length >= 10) score++;
-    if (/[A-Z]/.test(password)) score++;
-    if (/[0-9]/.test(password)) score++;
-    if (/[^A-Za-z0-9]/.test(password)) score++;
-
-    if (!password) {
-      return { score: 0, label: "Create a password", tone: "empty" };
-    }
-    if (score <= 2) return { score, label: "Needs improvement", tone: "weak" };
-    if (score === 3) return { score, label: "Good password", tone: "medium" };
-    return { score, label: "Strong password", tone: "strong" };
-  }, [formData.password]);
-
-  const handleChange = (e) => {
-    setFormData((prev) => ({
-      ...prev,
-      [e.target.name]: e.target.value,
-    }));
-    if (error) setError("");
-  };
-
-  const validateStep = () => {
-    if (currentStep === 1) {
-      if (
-        !formData.full_name.trim() ||
-        !formData.email.trim() ||
-        !formData.phone.trim()
-      ) {
-        setError("Please complete all required details.");
-        return false;
-      }
-
-      if (!/\S+@\S+\.\S+/.test(formData.email)) {
-        setError("Please enter a valid email address.");
-        return false;
-      }
-
-      if (formData.phone.replace(/\D/g, "").length < 10) {
-        setError("Please enter a valid phone number.");
-        return false;
-      }
-    }
-
-    if (currentStep === 2) {
-      if (!formData.password || !formData.confirmPassword) {
-        setError("Please enter and confirm your password.");
-        return false;
-      }
-
-      if (formData.password.length < 6) {
-        setError("Password must be at least 6 characters long.");
-        return false;
-      }
-
-      if (formData.password !== formData.confirmPassword) {
-        setError("Passwords do not match.");
-        return false;
-      }
-    }
-
-    return true;
-  };
-
-  const nextStep = () => {
-    if (!validateStep()) return;
-    setError("");
-    setCurrentStep((prev) => Math.min(prev + 1, totalSteps));
-  };
-
-  const prevStep = () => {
-    setError("");
-    setCurrentStep((prev) => Math.max(prev - 1, 1));
-  };
-
-  const goToStep = (step) => {
-    if (step >= currentStep) return;
-    setError("");
-    setCurrentStep(step);
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (currentStep !== 3) {
-      nextStep();
-      return;
-    }
-
-    setIsLoading(true);
-    setError("");
-
-    const { confirmPassword, ...payload } = formData;
-
-    try {
-      const res = await API.post("/auth/register", payload);
-
-      if (res.data.success) {
-        navigate("/");
-      } else {
-        setError(
-          res.data.message ||
-            "We couldn't create your account. Please try again."
-        );
-      }
-    } catch (err) {
-      console.error(err);
-      setError(
-        err.response?.data?.message ||
-          "We couldn't connect to the server. Please try again."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleGoogleSignUp = async () => {
+    if (isLoading) return;
+
     setIsLoading(true);
     setError("");
 
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const idToken = await result.user.getIdToken();
-
       const res = await API.post("/auth/google", { idToken });
 
-      if (res.data.success) {
-        localStorage.setItem("userId", res.data.user.id);
-        localStorage.setItem("userName", res.data.user.full_name);
-        localStorage.setItem("userEmail", res.data.user.email);
-
-        if (res.data.business) {
-          localStorage.setItem("businessId", res.data.business.id);
-          localStorage.setItem(
-            "businessName",
-            res.data.business.business_name
-          );
-          localStorage.setItem(
-            "businessType",
-            res.data.business.business_type
-          );
-          navigate("/dashboard");
-        } else {
-          navigate("/create-business");
-        }
-      } else {
+      if (!res.data?.success || !res.data?.user) {
         setError(
-          res.data.message ||
+          res.data?.message ||
             "Google sign-up could not be completed. Please try again."
         );
+        return;
+      }
+
+      const { user, business, token } = res.data;
+
+      localStorage.setItem("userId", user.id);
+      localStorage.setItem("userName", user.full_name || result.user.displayName || "");
+      localStorage.setItem("userEmail", user.email || result.user.email || "");
+
+      if (token) localStorage.setItem("token", token);
+
+      if (business) {
+        localStorage.setItem("businessId", business.id);
+        localStorage.setItem("businessName", business.business_name || "");
+        localStorage.setItem("businessType", business.business_type || "");
+        navigate("/dashboard", { replace: true });
+      } else {
+        navigate("/create-business", { replace: true });
       }
     } catch (err) {
       console.error("Google sign-up error:", err);
 
-      if (err.code === "auth/popup-closed-by-user") {
-        setError("Sign-up was cancelled. Please try again.");
+      if (
+        err.code === "auth/popup-closed-by-user" ||
+        err.code === "auth/cancelled-popup-request"
+      ) {
+        setError("Google sign-up was cancelled. Please try again.");
       } else if (err.code === "auth/popup-blocked") {
-        setError(
-          "The sign-in popup was blocked. Please allow popups for this site."
-        );
-      } else if (err.code === "auth/email-already-in-use") {
-        setError("This email is already registered. Please sign in.");
+        setError("Your browser blocked the Google window. Please allow popups and try again.");
+      } else if (!err.response) {
+        setError("Cannot reach the server. Check your internet connection and try again.");
       } else {
         setError(
           err.response?.data?.message ||
@@ -224,23 +68,10 @@ export default function Register() {
     }
   };
 
-  const getStepTitle = () => {
-    if (currentStep === 1) return "Start with the basics";
-    if (currentStep === 2) return "Protect your workspace";
-    return "Everything looks good";
-  };
-
-  const getStepDescription = () => {
-    if (currentStep === 1)
-      return "Create your Expense AI profile in a few seconds.";
-    if (currentStep === 2)
-      return "Choose a password that keeps your financial data protected.";
-    return "Review your details and create your Expense AI account.";
-  };
-
   return (
     <>
       <style>{`
+
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
 
         :root {
@@ -1226,12 +1057,12 @@ export default function Register() {
             font-size: 9px;
           }
         }
+      
       `}</style>
 
       <div className="register-page">
         <section className="brand-panel">
           <div className="noise" />
-
           <div className="brand-inner">
             <div className="brand-logo">
               <div className="logo-mark">✦</div>
@@ -1259,25 +1090,17 @@ export default function Register() {
                 <div className="value-card">
                   <div className="value-icon">↗</div>
                   <div className="value-title">Smart tracking</div>
-                  <div className="value-text">
-                    Keep every expense organized in one place.
-                  </div>
+                  <div className="value-text">Keep every expense organized in one place.</div>
                 </div>
-
                 <div className="value-card">
                   <div className="value-icon">✦</div>
                   <div className="value-title">AI insights</div>
-                  <div className="value-text">
-                    Turn spending data into useful insights.
-                  </div>
+                  <div className="value-text">Turn spending data into useful insights.</div>
                 </div>
-
                 <div className="value-card">
                   <div className="value-icon">▥</div>
                   <div className="value-title">Clear reports</div>
-                  <div className="value-text">
-                    Understand trends without complicated spreadsheets.
-                  </div>
+                  <div className="value-text">Understand trends without complicated spreadsheets.</div>
                 </div>
               </div>
             </div>
@@ -1299,52 +1122,12 @@ export default function Register() {
                 <div className="overline">Get started</div>
                 <h2 className="form-title">Create your account</h2>
                 <p className="form-subtitle">
-                  A cleaner way to understand and manage your finances.
+                  Sign up securely using your Google account. No password needed.
                 </p>
               </div>
-
               <div className="signin-top">
                 Already a member?
                 <Link to="/"> Sign in</Link>
-              </div>
-            </div>
-
-            <div className="progress-area">
-              <div className="progress-track">
-                <div
-                  className="progress-fill"
-                  style={{
-                    width: `${(currentStep / totalSteps) * 100}%`,
-                  }}
-                />
-              </div>
-
-              <div className="steps">
-                {steps.map((step) => {
-                  const active = currentStep === step.number;
-                  const completed = currentStep > step.number;
-
-                  return (
-                    <div
-                      key={step.number}
-                      className={`step ${active ? "active" : ""} ${
-                        completed ? "completed" : ""
-                      }`}
-                      onClick={() => goToStep(step.number)}
-                    >
-                      <div className="step-badge">
-                        {completed ? "✓" : step.icon}
-                      </div>
-
-                      <div>
-                        <div className="step-label">{step.label}</div>
-                        <div className="step-description">
-                          {step.description}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             </div>
 
@@ -1352,247 +1135,38 @@ export default function Register() {
               <div className="card-header">
                 <div className="step-kicker">
                   <span className="kicker-dot" />
-                  Step {currentStep} of {totalSteps}
+                  QUICK & SECURE SIGN-UP
                 </div>
-                <h2 className="card-title">{getStepTitle()}</h2>
-                <p className="card-description">{getStepDescription()}</p>
+                <h2 className="card-title">Continue with Google</h2>
+                <p className="card-description">
+                  Use your Google account to create or access your Expense AI profile.
+                </p>
               </div>
 
               <div className="card-body">
-                <form onSubmit={handleSubmit}>
-                  {currentStep === 1 && (
-                    <div className="fields animate-step">
-                      <div className="field">
-                        <label className="field-label">Full name</label>
-                        <div className="input-wrap">
-                          <span className="input-icon">●</span>
-                          <input
-                            className="input"
-                            type="text"
-                            name="full_name"
-                            placeholder="Enter your full name"
-                            value={formData.full_name}
-                            onChange={handleChange}
-                            autoComplete="name"
-                            autoFocus
-                          />
-                        </div>
-                      </div>
-
-                      <div className="field-row">
-                        <div className="field">
-                          <label className="field-label">Email address</label>
-                          <div className="input-wrap">
-                            <span className="input-icon">@</span>
-                            <input
-                              className="input"
-                              type="email"
-                              name="email"
-                              placeholder="you@example.com"
-                              value={formData.email}
-                              onChange={handleChange}
-                              autoComplete="email"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="field">
-                          <label className="field-label">Phone number</label>
-                          <div className="input-wrap">
-                            <span className="input-icon">☎</span>
-                            <input
-                              className="input"
-                              type="tel"
-                              name="phone"
-                              placeholder="+91 98765 43210"
-                              value={formData.phone}
-                              onChange={handleChange}
-                              autoComplete="tel"
-                            />
-                          </div>
-                        </div>
-                      </div>
+                <div className="review">
+                  <div className="review-hero">
+                    <div className="review-check">✓</div>
+                    <div>
+                      <strong>No password to create</strong>
+                      <span>Google securely verifies your email address.</span>
                     </div>
-                  )}
+                  </div>
 
-                  {currentStep === 2 && (
-                    <div className="fields animate-step">
-                      <div className="field">
-                        <label className="field-label">Password</label>
-                        <div className="input-wrap">
-                          <span className="input-icon">◆</span>
-                          <input
-                            className="input"
-                            type={showPassword ? "text" : "password"}
-                            name="password"
-                            placeholder="Create a secure password"
-                            value={formData.password}
-                            onChange={handleChange}
-                            autoComplete="new-password"
-                            autoFocus
-                          />
-                          <button
-                            type="button"
-                            className="password-toggle"
-                            onClick={() => setShowPassword((v) => !v)}
-                            aria-label={
-                              showPassword ? "Hide password" : "Show password"
-                            }
-                          >
-                            {showPassword ? "◉" : "○"}
-                          </button>
-                        </div>
-
-                        <div className="password-meter">
-                          <div className="meter-bars">
-                            {[1, 2, 3, 4, 5].map((bar) => (
-                              <span
-                                key={bar}
-                                className={`meter-bar ${
-                                  bar <= passwordStrength.score
-                                    ? `on ${passwordStrength.tone}`
-                                    : ""
-                                }`}
-                              />
-                            ))}
-                          </div>
-                          <span className="meter-label">
-                            {passwordStrength.label}
-                          </span>
-                        </div>
-
-                        <div className="hint">
-                          Use 6+ characters. Add numbers, uppercase letters or
-                          symbols for stronger security.
-                        </div>
-                      </div>
-
-                      <div className="field">
-                        <label className="field-label">Confirm password</label>
-                        <div className="input-wrap">
-                          <span className="input-icon">✓</span>
-                          <input
-                            className="input"
-                            type={showConfirmPassword ? "text" : "password"}
-                            name="confirmPassword"
-                            placeholder="Re-enter your password"
-                            value={formData.confirmPassword}
-                            onChange={handleChange}
-                            autoComplete="new-password"
-                          />
-                          <button
-                            type="button"
-                            className="password-toggle"
-                            onClick={() =>
-                              setShowConfirmPassword((v) => !v)
-                            }
-                            aria-label={
-                              showConfirmPassword
-                                ? "Hide confirmation password"
-                                : "Show confirmation password"
-                            }
-                          >
-                            {showConfirmPassword ? "◉" : "○"}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {currentStep === 3 && (
-                    <div className="review animate-step">
-                      <div className="review-hero">
-                        <div className="review-check">✓</div>
-                        <div>
-                          <strong>Ready to create your account</strong>
-                          <span>
-                            Your profile is complete. Check the details below.
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="summary">
-                        <div className="summary-row">
-                          <span className="summary-label">Full name</span>
-                          <span className="summary-value">
-                            {formData.full_name || "—"}
-                          </span>
-                        </div>
-                        <div className="summary-row">
-                          <span className="summary-label">Email</span>
-                          <span className="summary-value">
-                            {formData.email || "—"}
-                          </span>
-                        </div>
-                        <div className="summary-row">
-                          <span className="summary-label">Phone</span>
-                          <span className="summary-value">
-                            {formData.phone || "—"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="security-note">
-                        <span>🔒</span>
-                        <span>
-                          <strong>Your account stays protected.</strong>{" "}
-                          Passwords are never shown in this review.
-                        </span>
-                      </div>
-                    </div>
-                  )}
+                  <div className="security-note">
+                    <span>🔒</span>
+                    <span>
+                      <strong>Your account stays protected.</strong> 
+                      Authentication is handled through Google and verified by our server.
+                    </span>
+                  </div>
 
                   {error && (
-                    <div className="error-box">
+                    <div className="error-box" role="alert">
                       <span className="error-icon">!</span>
                       <span>{error}</span>
                     </div>
                   )}
-
-                  <div className="actions">
-                    {currentStep > 1 && (
-                      <button
-                        type="button"
-                        className="button secondary"
-                        onClick={prevStep}
-                        disabled={isLoading}
-                      >
-                        ← Back
-                      </button>
-                    )}
-
-                    {currentStep < totalSteps ? (
-                      <button
-                        type="button"
-                        className="button primary"
-                        onClick={nextStep}
-                        disabled={isLoading}
-                      >
-                        Continue <span style={{ marginLeft: 7 }}>→</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="submit"
-                        className="button primary"
-                        disabled={isLoading}
-                      >
-                        {isLoading ? (
-                          <span className="spinner" />
-                        ) : (
-                          <>
-                            Create my account
-                            <span style={{ marginLeft: 7 }}>→</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="divider">
-                    <span className="divider-line" />
-                    OR CONTINUE WITH
-                    <span className="divider-line" />
-                  </div>
 
                   <button
                     type="button"
@@ -1604,27 +1178,16 @@ export default function Register() {
                       className="google-logo"
                       viewBox="0 0 24 24"
                       xmlns="http://www.w3.org/2000/svg"
+                      aria-hidden="true"
                     >
-                      <path
-                        fill="#4285F4"
-                        d="M21.35 12.27c0-.79-.07-1.54-.23-2.27H12v4.3h5.23a4.48 4.48 0 0 1-1.94 2.94v2.45h3.14c1.84-1.69 2.92-4.18 2.92-7.42z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 21.75c2.63 0 4.84-.87 6.45-2.36l-3.14-2.45c-.87.58-1.98.92-3.31.92-2.55 0-4.71-1.72-5.48-4.03H3.27v2.53A9.74 9.74 0 0 0 12 21.75z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M6.52 13.83A5.84 5.84 0 0 1 6.2 12c0-.64.11-1.26.32-1.83V7.64H3.27A9.74 9.74 0 0 0 2.25 12c0 1.57.38 3.05 1.02 4.36l3.25-2.53z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12 6.14c1.43 0 2.72.49 3.73 1.46l2.8-2.8C16.84 3.24 14.63 2.25 12 2.25a9.74 9.74 0 0 0-8.73 5.39l3.25 2.53C7.29 7.86 9.45 6.14 12 6.14z"
-                      />
+                      <path fill="#4285F4" d="M21.35 12.27c0-.79-.07-1.54-.23-2.27H12v4.3h5.23a4.48 4.48 0 0 1-1.94 2.94v2.45h3.14c1.84-1.69 2.92-4.18 2.92-7.42z" />
+                      <path fill="#34A853" d="M12 21.75c2.63 0 4.84-.87 6.45-2.36l-3.14-2.45c-.87.58-1.98.92-3.31.92-2.55 0-4.71-1.72-5.48-4.03H3.27v2.53A9.74 9.74 0 0 0 12 21.75z" />
+                      <path fill="#FBBC05" d="M6.52 13.83A5.84 5.84 0 0 1 6.2 12c0-.64.11-1.26.32-1.83V7.64H3.27A9.74 9.74 0 0 0 2.25 12c0 1.57.38 3.05 1.02 4.36l3.25-2.53z" />
+                      <path fill="#EA4335" d="M12 6.14c1.43 0 2.72.49 3.73 1.46l2.8-2.8C16.84 3.24 14.63 2.25 12 2.25a9.74 9.74 0 0 0-8.73 5.39l3.25 2.53C7.29 7.86 9.45 6.14 12 6.14z" />
                     </svg>
-                    Continue with Google
+                    {isLoading ? "Connecting to Google…" : "Continue with Google"}
                   </button>
-                </form>
+                </div>
               </div>
             </div>
 
