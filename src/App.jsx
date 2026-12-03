@@ -65,7 +65,7 @@ import EditCategory from "./pages/EditCategory";
 import Products from "./pages/Products";
 import AddProduct from "./pages/AddProduct";
 import EditProduct from "./pages/EditProduct";
-
+import ProductDisplay from "./pages/ProductDisplay";
 // ===============================
 // Customers
 // ===============================
@@ -355,6 +355,11 @@ function App() {
                     path="/products"
                     element={<Products />}
                 />
+
+<Route
+    path="/product-display"
+    element={<ProductDisplay />}
+/>
 
                 <Route
                     path="/add-product"

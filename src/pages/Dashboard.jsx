@@ -16,6 +16,7 @@ import {
   FiList,
   FiBarChart2,
   FiGrid,
+  FiMonitor,
   FiClock,
   FiCheckCircle,
   FiXCircle,
@@ -256,6 +257,12 @@ export default function BusinessDashboard() {
             <FiGrid />
             <span>Products</span>
           </Link>
+          {/* NEW PRODUCT DISPLAY */}
+<Link className="lux-nav-item" to="/product-display">
+  <FiMonitor />
+  <span>Product Display</span>
+</Link>
+
           <Link className="lux-nav-item" to="/customers">
             <FiUsers />
             <span>Customers</span>
