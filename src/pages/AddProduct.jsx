@@ -1596,29 +1596,6 @@ export default function AddProduct() {
                             />
                         </div>
 
-                        <div style={styles.formGroup}>
-                            <label style={styles.label} htmlFor="add-product-tax">
-                                GST / Tax rate (%)
-                            </label>
-                            <select
-                                id="add-product-tax"
-                                name="tax"
-                                value={form.tax}
-                                onChange={(e) =>
-                                    setForm((p) => ({ ...p, tax: e.target.value }))
-                                }
-                                style={styles.input}
-                            >
-                                <option value="0">0% — Exempt / no tax</option>
-                                <option value="5">5%</option>
-                                <option value="12">12%</option>
-                                <option value="18">18%</option>
-                                <option value="28">28%</option>
-                            </select>
-                            <small style={{ color: "#7A8495", fontSize: 11 }}>
-                                Select the rate applicable to this product.
-                            </small>
-                        </div>
                     </div>
                 )}
 
@@ -1713,11 +1690,6 @@ export default function AddProduct() {
                                             )
                                         </span>
                                     </span>
-                                </div>
-
-                                <div style={styles.reviewRow}>
-                                    <span>GST / Tax</span>
-                                    <span style={styles.reviewMono}>{Number(form.tax || 0)}%</span>
                                 </div>
 
                                 <div
